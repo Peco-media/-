@@ -124,6 +124,7 @@
     .frame,.frame *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -215,6 +216,7 @@
 
 <div id="exportBar"><div class="inner">
   <button class="btn" id="printBtn">印刷 / PDFで保存</button>
+  <button class="btn primary" id="pptxBtn">PPTXで書き出す</button>
   <button class="btn ghost" id="copyBtn">テキストでコピー</button>
   <span class="hint">PDFは「印刷」→送信先を「PDFに保存」</span>
 </div></div>
@@ -549,6 +551,42 @@ $("#board").addEventListener("input",e=>{const t=e.target;if(!t.dataset)return;
 });
 
 $("#printBtn").addEventListener("click",()=>window.print());
+function pptText(c){let t=c.visual||"";const m=[c.shot_size,c.angle,c.camera_move].filter(Boolean).join(" / ");if(m)t+="\n（"+m+"）";if(c.telop)t+="\nテロップ："+c.telop;if(c.note)t+="\n備考："+c.note;return t;}
+function pptNA(c){const a=[];if(c.narration)a.push("NA："+c.narration);if(c.dialogue)a.push("ｾﾘﾌ："+c.dialogue);return a.join("\n");}
+async function exportPptx(){
+  if(!plan){return;}
+  if(typeof PptxGenJS==="undefined"){alert("PPTXライブラリを読み込めませんでした。ネット接続を確認してページを再読み込みしてください。");return;}
+  const P=new PptxGenJS();P.defineLayout({name:"WIDE",width:10,height:5.63});P.layout="WIDE";
+  const GREY="9A948A",LINE={color:"BBB5A8",width:0.5};
+  // title slide
+  let s=P.addSlide();
+  s.addText("絵コンテ / Storyboard",{x:0.4,y:0.5,w:9.2,h:0.4,fontSize:12,color:GREY,align:"center"});
+  s.addText(plan.plan_title||"絵コンテ",{x:0.4,y:1.7,w:9.2,h:1,fontSize:28,bold:true,align:"center"});
+  const meta=[];if(plan.product_name)meta.push("商品："+plan.product_name);if(plan.target)meta.push("ターゲット："+plan.target);if(plan.duration)meta.push("尺："+plan.duration+"秒");
+  s.addText(meta.join("　/　"),{x:0.4,y:2.8,w:9.2,h:0.6,fontSize:14,color:"555555",align:"center"});
+  // columns
+  const cols=[{t:"内容・備考",x:0.3,w:3.4},{t:"イメージ",x:3.8,w:2.7},{t:"ナレーション / SE",x:6.6,w:2.6},{t:"尺",x:9.25,w:0.45}];
+  const rowsPerSlide=4,rowH=1.15,headY=0.32,headH=0.34,startY=0.74;
+  const flat=[];scenes.forEach(sc=>sc.cuts.forEach(c=>flat.push({sc,c})));
+  let idx=0;
+  if(!flat.length){ s=P.addSlide(); s.addText("カットがありません",{x:1,y:2.5,w:8,h:1,align:"center"}); }
+  while(idx<flat.length){
+    s=P.addSlide();
+    cols.forEach(col=>s.addText(col.t,{x:col.x,y:headY,w:col.w,h:headH,fontSize:9,bold:true,align:"center",valign:"middle",fill:{color:"EFEAE0"},line:LINE,color:"333333"}));
+    for(let r=0;r<rowsPerSlide&&idx<flat.length;r++,idx++){
+      const o=flat[idx],c=o.c,y=startY+r*rowH;
+      s.addText(pptText(c),{x:cols[0].x,y:y,w:cols[0].w,h:rowH,fontSize:8.5,valign:"top",align:"left",fill:{color:"FFFFFF"},line:LINE,margin:4});
+      s.addText("CUT "+c.cut_no+" / SC"+o.sc.scene_number,{x:cols[1].x,y:y,w:cols[1].w,h:rowH,fontSize:7,valign:"top",align:"left",color:GREY,fill:{color:"FFFFFF"},line:LINE,margin:3});
+      if(c.imageData){try{s.addImage({data:c.imageData,x:cols[1].x+0.12,y:y+0.2,w:cols[1].w-0.24,h:rowH-0.3,sizing:{type:"contain",w:cols[1].w-0.24,h:rowH-0.3}});}catch(e){}}
+      else{s.addText("（画像未生成）",{x:cols[1].x,y:y+0.42,w:cols[1].w,h:0.3,fontSize:8,align:"center",color:GREY});}
+      s.addText(pptNA(c),{x:cols[2].x,y:y,w:cols[2].w,h:rowH,fontSize:8.5,valign:"top",align:"left",fill:{color:"FFFFFF"},line:LINE,margin:4});
+      s.addText((c.seconds!==""?c.seconds+"s":""),{x:cols[3].x,y:y,w:cols[3].w,h:rowH,fontSize:8,align:"center",valign:"middle",fill:{color:"FFFFFF"},line:LINE});
+    }
+  }
+  try{ await P.writeFile({fileName:(plan.plan_title||"storyboard")+"_絵コンテ.pptx"}); }
+  catch(e){ alert("PPTX書き出しに失敗しました："+e.message); }
+}
+$("#pptxBtn").addEventListener("click",exportPptx);
 $("#copyBtn").addEventListener("click",()=>{$("#copyArea").value=buildExportText();$("#copyModal").style.display="flex";});
 $("#copyClose").addEventListener("click",()=>$("#copyModal").style.display="none");
 $("#copyDone").addEventListener("click",()=>$("#copyModal").style.display="none");
