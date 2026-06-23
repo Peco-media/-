@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>絵コンテ自動生成ツール（Gemini / Nano Banana）</title>
+<style>
+  :root{
+    --paper:#EFEAE0;--surface:#FFFFFF;--ink:#211E1A;--muted:#7A7468;--faint:#A8A192;
+    --line:#D8D2C4;--line-strong:#211E1A;--shu:#BE3A22;--shu-soft:#F3E0DB;--ok:#3D7A55;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Yu Gothic",monospace;
+    --sans:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic",YuGothic,"Noto Sans JP",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--paper);color:var(--ink);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 22px 80px}
+  header.app{border-bottom:2px solid var(--line-strong);padding-bottom:16px;margin-bottom:18px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap}
+  .brandmark{display:flex;align-items:center;gap:12px}
+  .brandmark .tag{font-family:var(--mono);font-size:11px;letter-spacing:.16em;color:var(--shu);border:1px solid var(--shu);padding:3px 7px;border-radius:2px;white-space:nowrap}
+  header.app h1{font-size:23px;margin:0}
+  header.app .sub{font-size:12px;color:var(--muted);font-family:var(--mono);margin-top:2px}
+
+  .notice{background:#FBF1EE;border:1px solid var(--shu);color:#7a2a18;border-radius:6px;padding:11px 14px;font-size:12.5px;margin-bottom:18px}
+
+  .panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:18px;margin-bottom:18px}
+  .panel h2{font-size:12px;font-family:var(--mono);letter-spacing:.14em;color:var(--muted);text-transform:uppercase;margin:0 0 12px;font-weight:600;display:flex;align-items:center;gap:8px}
+  .panel h2::before{content:"";width:10px;height:10px;background:var(--shu);border-radius:1px;display:inline-block}
+  label.field{display:block;font-size:12px;color:var(--muted);margin:0 0 6px;font-weight:600}
+  input.txt,select.txt,textarea.txt{width:100%;font-family:var(--sans);font-size:13px;border:1px solid var(--line);border-radius:4px;padding:9px 10px;background:#FCFBF8;color:var(--ink)}
+  input.txt:focus,select.txt:focus,textarea.txt:focus{outline:none;border-color:var(--shu)}
+  textarea#jsonInput{min-height:120px;resize:vertical;font-family:var(--mono);font-size:12px;line-height:1.5}
+  .row{display:flex;gap:18px;flex-wrap:wrap}
+  .row .col{flex:1;min-width:200px}
+  .mt{margin-top:14px}
+  .hint{font-size:11.5px;color:var(--muted)}
+
+  .pills{display:flex;gap:8px;flex-wrap:wrap}
+  .single-pill{font-size:12.5px;padding:7px 13px;border-radius:20px;cursor:pointer;border:1px solid var(--line);background:#FCFBF8;color:var(--ink);user-select:none;transition:all .12s}
+  .single-pill.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+  .btn{font-family:var(--sans);font-size:13.5px;font-weight:600;padding:11px 20px;border-radius:5px;cursor:pointer;border:1px solid var(--line-strong);background:var(--ink);color:#fff}
+  .btn:hover{opacity:.88}.btn:disabled{opacity:.4;cursor:not-allowed}
+  .btn.primary{background:var(--shu);border-color:var(--shu)}
+  .btn.ghost{background:transparent;color:var(--ink)}
+  .btn.sm{font-size:11.5px;padding:6px 11px;border-radius:4px}
+  .btn.link{background:none;border:none;color:var(--shu);text-decoration:underline;padding:0;font-size:12px;cursor:pointer}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
+
+  #refList{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin-top:14px}
+  .ref-card{border:1px solid var(--line);border-radius:6px;padding:10px;background:#FCFBF8;display:flex;gap:10px}
+  .ref-card img{width:60px;height:60px;object-fit:contain;border:1px solid var(--line-strong);border-radius:3px;background:#fff;flex-shrink:0}
+  .ref-card .f{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+
+  #metaBar{display:none;background:var(--ink);color:#fff;border-radius:6px;padding:14px 18px;margin-bottom:18px}
+  #metaBar .t{font-size:18px;font-weight:700;margin-bottom:4px}
+  #metaBar .l{font-family:var(--mono);font-size:11.5px;color:#D6D1C7}
+  #metaBar .l span{color:#fff}
+
+  #progress{display:none;align-items:center;gap:12px;margin:6px 0 18px;font-size:12px;color:var(--muted);font-family:var(--mono)}
+  .bar{flex:1;height:5px;background:var(--line);border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--shu);transition:width .3s}
+
+  .scene{margin-bottom:28px}
+  .scene-head{display:flex;align-items:center;gap:14px;border-left:4px solid var(--shu);padding:4px 0 4px 12px;margin-bottom:14px;flex-wrap:wrap}
+  .scene-no{font-family:var(--mono);font-size:13px;color:var(--shu);font-weight:700}
+  .scene-title{font-size:17px;font-weight:700}
+  .scene-meta{font-family:var(--mono);font-size:11px;color:var(--muted);margin-left:auto}
+  .scene-purpose{flex-basis:100%;font-size:12px;color:var(--muted);margin-top:2px}
+  .scene-regen{flex-basis:100%;display:none;margin-top:10px;gap:8px;flex-direction:column;background:#FAF8F3;border:1px solid var(--line);border-radius:5px;padding:10px}
+  .scene-regen.open{display:flex}
+  .scene-regen textarea{width:100%;min-height:42px;resize:vertical;font-family:var(--sans);font-size:12.5px;border:1px solid var(--line);border-radius:4px;padding:8px;background:#fff;color:var(--ink)}
+
+  .cuts{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+  .cut{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+  .cut-head{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--line);background:#FAF8F3}
+  .cut-no{font-family:var(--mono);font-size:12px;font-weight:700}
+  .cut-sec{font-family:var(--mono);font-size:12px;color:var(--shu);font-weight:700}
+
+  .frame{position:relative;width:100%;background:#111;border-bottom:1px solid var(--line);overflow:hidden}
+  .frame img.gen{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#111;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .frame .ovl-badge{position:absolute;top:10px;left:10px;z-index:5;font-family:var(--mono);font-size:9.5px;background:rgba(0,0,0,.72);color:#fff;padding:2px 6px;border-radius:2px}
+  .frame .ovl-move{position:absolute;top:10px;right:10px;z-index:5;font-family:var(--mono);font-size:9.5px;background:rgba(190,58,34,.88);color:#fff;padding:2px 6px;border-radius:2px}
+  .frame .ovl-telop{position:absolute;left:0;right:0;bottom:0;z-index:5;background:linear-gradient(transparent,rgba(0,0,0,.6));color:#fff;font-size:13px;font-weight:700;text-align:center;padding:18px 8px 8px;text-shadow:0 1px 3px rgba(0,0,0,.85)}
+  .frame-state{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;z-index:4;font-family:var(--mono);font-size:11px;color:#cfc9bd;background:#1a1a1a}
+  .frame-state.err{color:#ffb3a3;padding:14px;text-align:center}
+  .spinner{width:22px;height:22px;border:2px solid #444;border-top-color:var(--shu);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  .cut-body{padding:12px 13px;display:flex;flex-direction:column;flex:1}
+  .codes{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  .code{font-family:var(--mono);font-size:10px;border:1px solid var(--line);border-radius:3px;padding:3px 7px;background:#FAF8F3}
+  .code b{color:var(--muted);font-weight:600;margin-right:4px}
+  .drow{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+  .drow:first-of-type{border-top:none}
+  .drow .k{font-family:var(--mono);font-size:10px;color:var(--muted);padding-top:2px}
+  .drow .v{white-space:pre-wrap;word-break:break-word}
+  .drow .v.empty{color:var(--faint)}
+  .pwrap{display:none;margin-top:8px}
+  .pwrap.open{display:block}
+  .pwrap textarea{width:100%;min-height:74px;font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-radius:4px;padding:8px;background:#FCFBF8;color:var(--ink);resize:vertical}
+  .cut-tools{display:flex;gap:8px;padding:10px 13px;border-top:1px solid var(--line);background:#FAF8F3;flex-wrap:wrap}
+
+  #exportBar{display:none;position:sticky;bottom:0;background:rgba(239,234,224,.96);backdrop-filter:blur(4px);border-top:1px solid var(--line);padding:14px 0;margin-top:24px;z-index:20}
+  #exportBar .inner{max-width:1180px;margin:0 auto;padding:0 22px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  #exportBar .hint{margin-left:auto}
+
+  .modal-overlay{position:fixed;inset:0;background:rgba(33,30,26,.55);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+  .modal{background:#fff;border-radius:8px;max-width:760px;width:100%;max-height:85vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line)}
+  .modal-head{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+  .modal-head h3{margin:0;font-size:15px}
+  .modal-body{padding:16px 20px;overflow:auto}
+  #copyArea{width:100%;min-height:340px;font-family:var(--mono);font-size:12px;line-height:1.55;border:1px solid var(--line);border-radius:4px;padding:12px;background:#FCFBF8;color:var(--ink);resize:vertical}
+  .modal-foot{padding:12px 20px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end}
+  .err-inline{color:var(--shu);font-size:12px;font-family:var(--mono)}
+  .empty-note{text-align:center;color:var(--faint);font-size:13px;padding:40px 0;font-family:var(--mono)}
+
+  @media print{
+    @page{margin:14mm}
+    body{background:#fff}.no-print{display:none !important}.wrap{padding:0;max-width:none}
+    #metaBar{background:#fff;color:#000;border:2px solid #000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    #metaBar .l,#metaBar .l span{color:#000}
+    .scene{break-inside:avoid}.cut{break-inside:avoid;border:1px solid #999}.cuts{grid-template-columns:repeat(2,1fr)}
+    .frame,.frame *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="app">
+    <div class="brandmark"><span class="tag">②絵コンテ / Nano Banana</span>
+      <div><h1>絵コンテ自動生成ツール</h1><div class="sub">Gemini text + Nano Banana image / 構成案JSON → 絵コンテ</div></div>
+    </div>
+  </header>
+
+  <div class="notice no-print">
+    このツールは外部API（Google Gemini）を使うため、<b>ダウンロードしてブラウザで開く／社内にホスティング</b>して使ってください（Claude.aiのプレビュー内では動きません）。実行には <b>Gemini API キー</b>が必要です（Google AI Studioで取得）。キーはこの端末のブラウザにのみ保存され、外部には送信されません（Googleへの生成リクエストを除く）。
+  </div>
+
+  <!-- SETTINGS -->
+  <section class="panel no-print" id="settingsPanel">
+    <h2>設定</h2>
+    <div class="row">
+      <div class="col" style="flex:2;min-width:280px">
+        <label class="field" for="apiKey">Gemini API キー</label>
+        <input class="txt" id="apiKey" type="password" placeholder="AIza... （Google AI Studioで取得）" autocomplete="off">
+        <div class="hint mt" style="margin-top:6px">取得：Google AI Studio → 「Get API key」。<span id="keyState"></span></div>
+      </div>
+      <div class="col">
+        <label class="field" for="imgModelSel">画像モデル（Nano Banana）</label>
+        <select class="txt" id="imgModelSel">
+          <option value="gemini-3.1-flash-image-preview">Nano Banana 2（速い・安い／推奨）</option>
+          <option value="gemini-3-pro-image-preview">Nano Banana Pro（高品質・文字に強い）</option>
+          <option value="gemini-2.5-flash-image">Nano Banana（旧・最安）</option>
+        </select>
+        <input class="txt mt" id="imgModel" style="margin-top:6px;font-family:var(--mono);font-size:11px" title="モデルIDは直接編集できます">
+      </div>
+    </div>
+    <div class="row mt">
+      <div class="col">
+        <label class="field">画角</label>
+        <div class="pills" id="aspectPills">
+          <span class="single-pill active" data-group="aspect" data-val="16:9">16:9 横</span>
+          <span class="single-pill" data-group="aspect" data-val="9:16">9:16 縦</span>
+          <span class="single-pill" data-group="aspect" data-val="1:1">1:1 正方</span>
+          <span class="single-pill" data-group="aspect" data-val="4:5">4:5 フィード</span>
+        </div>
+      </div>
+      <div class="col">
+        <label class="field">テイスト</label>
+        <div class="pills" id="stylePills">
+          <span class="single-pill active" data-group="style" data-val="実写・自然光のCM風">実写・自然光</span>
+          <span class="single-pill" data-group="style" data-val="シネマティックな実写">シネマティック</span>
+          <span class="single-pill" data-group="style" data-val="明るくポップなイラスト">ポップイラスト</span>
+          <span class="single-pill" data-group="style" data-val="やわらかいアニメ調">アニメ調</span>
+        </div>
+      </div>
+      <div class="col">
+        <label class="field" for="textModel">文章モデル（カット割り）</label>
+        <input class="txt" id="textModel" style="font-family:var(--mono);font-size:11px" value="gemini-2.5-flash">
+        <div class="hint" style="margin-top:6px">通常変更不要。エラー時のみ調整。</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- INPUT -->
+  <section class="panel no-print" id="inputPanel">
+    <h2>入力</h2>
+    <label class="field" for="jsonInput">①構成案アプリの出力JSONを貼り付け</label>
+    <textarea class="txt" id="jsonInput" placeholder='{ "plan_title":"...", "scenes":[ ... ] }'></textarea>
+    <div style="margin-top:6px"><button class="btn link" id="sampleBtn">サンプルJSONを読み込む</button></div>
+
+    <label class="field mt" style="margin-top:18px">登場画像（任意）— キャラ・商品など。<b>あれば一貫性を保って</b>生成、<b>なければ描写から1から</b>生成します</label>
+    <input type="file" id="refInput" accept="image/*" multiple style="font-size:12px">
+    <div id="refList"></div>
+
+    <div class="btn-row">
+      <button class="btn primary" id="generateBtn">絵コンテを生成</button>
+      <span id="parseMsg" class="err-inline"></span>
+    </div>
+  </section>
+
+  <div id="metaBar"><div class="t" id="metaTitle"></div><div class="l" id="metaLine"></div></div>
+
+  <!-- FEEDBACK -->
+  <section class="panel no-print" id="feedbackBar" style="display:none">
+    <h2>全体の方針（全シーン再生成に反映）</h2>
+    <textarea class="txt" id="feedbackText" style="min-height:50px;resize:vertical" placeholder="例：全体的に明るいトーンで。各シーンに商品アップを1カット入れて。"></textarea>
+    <div class="btn-row"><button class="btn ghost" id="regenAllBtn">この方針で全シーン作り直す</button></div>
+  </section>
+
+  <div id="progress"><span id="progressLabel">準備中…</span><div class="bar"><i id="progressFill"></i></div><span id="progressCount"></span></div>
+  <div id="board"></div>
+</div>
+
+<div id="exportBar"><div class="inner">
+  <button class="btn" id="printBtn">印刷 / PDFで保存</button>
+  <button class="btn ghost" id="copyBtn">テキストでコピー</button>
+  <span class="hint">PDFは「印刷」→送信先を「PDFに保存」</span>
+</div></div>
+
+<div class="modal-overlay" id="copyModal"><div class="modal">
+  <div class="modal-head"><h3>テキストをコピー</h3><button class="btn link" id="copyClose">閉じる</button></div>
+  <div class="modal-body"><p class="hint">全選択してコピー（Ctrl/⌘ + C）。</p><textarea id="copyArea" readonly></textarea></div>
+  <div class="modal-foot"><button class="btn ghost" id="selectAllBtn">全選択</button><button class="btn" id="copyDone">閉じる</button></div>
+</div></div>
+
+<script>
+/* ============ Config / State ============ */
+const ASPECTS={"16:9":{w:320,h:180},"9:16":{w:180,h:320},"1:1":{w:240,h:240},"4:5":{w:200,h:250}};
+const GBASE="https://generativelanguage.googleapis.com/v1beta/models/";
+let plan=null, scenes=[], refs=[], busy=false;
+let apiKey="", imgModel="gemini-3.1-flash-image-preview", textModel="gemini-2.5-flash";
+let aspect="16:9", style="実写・自然光のCM風", feedbackText="";
+
+const $=s=>document.querySelector(s);
+function esc(t){return String(t==null?"":t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function attr(t){return esc(t).replace(/"/g,"&quot;");}
+function extractJSON(t){t=String(t||"").replace(/```json/gi,"").replace(/```/g,"").trim();const s=t.indexOf("{"),e=t.lastIndexOf("}");if(s===-1||e===-1)throw new Error("JSONが見つかりません");return JSON.parse(t.slice(s,e+1));}
+
+/* ============ localStorage ============ */
+function saveSettings(){
+  try{localStorage.setItem("nb_key",apiKey);localStorage.setItem("nb_imgmodel",imgModel);
+    localStorage.setItem("nb_textmodel",textModel);localStorage.setItem("nb_aspect",aspect);localStorage.setItem("nb_style",style);}catch(e){}
+}
+function loadSettings(){
+  try{
+    apiKey=localStorage.getItem("nb_key")||"";
+    imgModel=localStorage.getItem("nb_imgmodel")||imgModel;
+    textModel=localStorage.getItem("nb_textmodel")||textModel;
+    aspect=localStorage.getItem("nb_aspect")||aspect;
+    style=localStorage.getItem("nb_style")||style;
+  }catch(e){}
+}
+
+/* ============ Gemini API ============ */
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function retrySeconds(msg){const m=/retry in ([\d.]+)s/i.exec(msg||"");return m?Math.ceil(parseFloat(m[1])):0;}
+async function geminiPost(url,headers,body){
+  const res=await fetch(url,{method:"POST",headers,body:JSON.stringify(body)});
+  let json=null;try{json=await res.json();}catch(e){}
+  return {ok:res.ok,status:res.status,json,msg:(json&&json.error&&json.error.message)||""};
+}
+async function geminiCall(model, body){
+  const url=GBASE+encodeURIComponent(model)+":generateContent";
+  const headersList=[
+    {"Content-Type":"application/json","x-goog-api-key":apiKey},
+    {"Content-Type":"application/json","Authorization":"Bearer "+apiKey}
+  ];
+  let authIdx=0,lastErr;
+  for(let attempt=0;attempt<4;attempt++){
+    let r;
+    try{ r=await geminiPost(url,headersList[authIdx],body); }
+    catch(e){ throw new Error("通信エラー：ホスティング/CORS/ネットワークをご確認ください（"+e.message+"）"); }
+    if(r.ok) return r.json;
+    const authish=r.status===401||r.status===403||/credential|UNAUTHENTICATED|ACCESS_TOKEN|API key|authentication/i.test(r.msg);
+    if(authish&&authIdx===0){authIdx=1;attempt--;continue;}      // try the other auth style
+    lastErr=new Error("Gemini APIエラー "+r.status+(r.msg?"："+r.msg:""));
+    if(r.status===429){
+      const rs=retrySeconds(r.msg);
+      if(rs===0 && /billing|plan|free quota|free tier|limit:\s*0/i.test(r.msg)){
+        throw new Error("このモデルは無料枠がない／上限に達しています（429）。設定の画像モデルを「Nano Banana（旧）gemini-2.5-flash-image」に変更するか、Google Cloudで課金を有効化してください。");
+      }
+      const wait=Math.min(Math.max(rs||5*(attempt+1),4),30);
+      if($("#progress").style.display!=="none") $("#progressLabel").textContent="制限のため待機中（"+wait+"秒）…";
+      await sleep(wait*1000); continue;
+    }
+    if(r.status===503){
+      const wait=Math.min(5*(attempt+1),20);
+      if($("#progress").style.display!=="none") $("#progressLabel").textContent="混雑のため待機中（"+wait+"秒）…";
+      await sleep(wait*1000); continue;
+    }
+    break;                                                       // other errors -> stop
+  }
+  throw lastErr;
+}
+async function geminiText(prompt){
+  const data=await geminiCall(textModel,{contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.7,responseMimeType:"application/json"}});
+  return (data.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("");
+}
+async function geminiImage(promptText, refImgs){
+  const parts=[{text:promptText}];
+  (refImgs||[]).forEach(r=>parts.push({inline_data:{mime_type:r.mediaType,data:r.base64}}));
+  const data=await geminiCall(imgModel,{contents:[{role:"user",parts}],generationConfig:{responseModalities:["TEXT","IMAGE"]}});
+  const ps=data.candidates?.[0]?.content?.parts||[];
+  for(const p of ps){const inl=p.inline_data||p.inlineData;if(inl&&inl.data)return "data:"+(inl.mime_type||inl.mimeType||"image/png")+";base64,"+inl.data;}
+  const txt=ps.find(p=>p.text);
+  throw new Error("画像が返りませんでした"+(txt?("："+txt.text.slice(0,140)):"。モデルIDや課金設定を確認してください"));
+}
+
+/* ============ Image helper ============ */
+function fileToImage(file,max){max=max||1024;return new Promise((resolve,reject)=>{
+  const r=new FileReader();r.onload=()=>{const img=new Image();img.onload=()=>{
+    let w=img.width,h=img.height;if(w>max||h>max){if(w>=h){h=Math.round(h*max/w);w=max;}else{w=Math.round(w*max/h);h=max;}}
+    const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(img,0,0,w,h);
+    const png=/png/i.test(file.type);const u=png?c.toDataURL("image/png"):c.toDataURL("image/jpeg",0.85);
+    resolve({dataUrl:u,base64:u.split(",")[1],mediaType:png?"image/png":"image/jpeg"});
+  };img.onerror=()=>reject(new Error("画像読込失敗"));img.src=r.result;};
+  r.onerror=()=>reject(new Error("ファイル読込失敗"));r.readAsDataURL(file);});}
+
+/* ============ Prompts ============ */
+function refsCatalog(){
+  if(!refs.length) return "（登場画像なし。映像描写から1から生成する）";
+  return refs.map(r=>"・"+r.name+"（"+r.type+"）").join("\n");
+}
+function breakdownPrompt(s){
+  const fb=feedbackText.trim()?("\n# 全体方針\n"+feedbackText.trim()+"\n"):"";
+  const sn=s.regenNote&&s.regenNote.trim()?("\n# このシーンへの追加指示（最優先）\n"+s.regenNote.trim()+"\n"):"";
+  return [
+"あなたは日本の動画制作のディレクター兼絵コンテ作成者です。与えられた1シーンを、撮影・編集できる粒度のカット（コマ）に割り、各カットの内容と画像生成用プロンプトを作成します。",
+"ルール：",
+"・1シーンあたり1〜4カット目安。seconds の合計がシーン尺(duration_sec)とおおむね一致するよう配分。",
+"・NA・テロップは内容に沿って各カットへ割り付け（無ければ空文字）。",
+"・image_prompt は英語で、そのカットを1枚の完成画として描くための具体的な指示にする。内容：被写体とその配置・ポーズ/動き・背景や場所・ライティングや雰囲気・ショットサイズとアングル・全体のテイスト。",
+"・テイストは「"+style+"」。aspect ratio は "+aspect+"。",
+"・画面内に文字やテロップは描かない（no on-screen text, no captions）よう image_prompt に明記する。",
+"・登場画像が提供されている場合、そのカットに登場する被写体名を refs 配列に入れ、image_prompt では『the provided reference character/product』として、その見た目を保ちつつ指定のポーズ・状況で描くよう指示する。",
+"・登場画像が無い場合は refs を空配列にし、image_prompt だけで完結させる。",
+"",
+"# 利用可能な登場画像",
+refsCatalog(),
+fb,sn,
+"# 対象シーン",
+"シーン番号："+s.scene_number+" / タイトル："+(s.scene_title||"")+" / 尺："+(s.duration_sec||"")+"秒",
+"映像描写："+(s.scene_description||""),
+"カメラ指定："+(s.camera||""),
+"NA："+(s.narration||"")+" / テロップ："+(s.telop||"")+" / 役割："+(s.purpose||""),
+"",
+"# 出力（このJSONのみ。説明やコードフェンスは禁止）",
+'{ "cuts": [ {',
+'  "cut_no":"1","visual":"日本語の映像描写","shot_size":"FS","angle":"アイレベル","camera_move":"FIX",',
+'  "action":"被写体の動き","narration":"NA(無ければ空)","dialogue":"セリフ(無ければ空)","telop":"テロップ(無ければ空)",',
+'  "seconds":3,"note":"美術・小道具メモ","refs":[],"image_prompt":"English image prompt ... no on-screen text. aspect ratio '+aspect+'."',
+"} ] }"
+  ].join("\n");
+}
+
+/* ============ Parse ============ */
+function loadPlan(){
+  const raw=$("#jsonInput").value.trim();
+  if(!raw) throw new Error("JSONを貼り付けてください");
+  let data;try{data=extractJSON(raw);}catch(e){throw new Error("JSONを読めません（"+e.message+"）。①のJSONコピーを貼ってください");}
+  if(!Array.isArray(data.scenes)||!data.scenes.length) throw new Error('"scenes" 配列が見つかりません');
+  plan=data;
+  scenes=data.scenes.map(s=>({scene_number:s.scene_number,scene_title:s.scene_title||"",duration_sec:s.duration_sec||"",
+    scene_description:s.scene_description||"",camera:s.camera||"",narration:s.narration||"",telop:s.telop||"",purpose:s.purpose||"",
+    cuts:[],status:"pending",regenNote:"",regenOpen:false}));
+}
+
+/* ============ Generation ============ */
+function renumber(){let k=1;scenes.forEach(s=>(s.cuts||[]).forEach(c=>c.cut_no=String(k++)));}
+function refsForCut(c){return (c.refs||[]).map(n=>refs.find(r=>r.name===n||r.name.trim()===String(n).trim())).filter(Boolean);}
+
+async function runAll(){
+  if(busy) return;
+  if(!apiKey){$("#parseMsg").textContent="先にGemini APIキーを入力してください";return;}
+  busy=true;setControls(false);showProgress(true);
+  // breakdown
+  for(let i=0;i<scenes.length;i++){
+    if(scenes[i].status!=="done") await genScene(i);
+    updateProgress("カット割り",i+1,scenes.length);
+  }
+  renumber();renderBoard();
+  // images
+  const total=scenes.reduce((n,s)=>n+s.cuts.length,0);let done=0;
+  for(let i=0;i<scenes.length;i++)for(let j=0;j<scenes[i].cuts.length;j++){
+    if(scenes[i].cuts[j].imgStatus!=="done") await genImage(i,j);
+    done++;updateProgress("絵を生成",done,total);
+  }
+  showProgress(false);busy=false;setControls(true);$("#exportBar").style.display="block";
+}
+async function genScene(i){
+  const s=scenes[i];s.status="loading";renderBoard();
+  try{
+    const parsed=extractJSON(await geminiText(breakdownPrompt(s)));
+    s.cuts=(parsed.cuts||[]).map((c,idx)=>({
+      cut_no:c.cut_no||String(idx+1),visual:c.visual||"",shot_size:c.shot_size||"",angle:c.angle||"",camera_move:c.camera_move||"",
+      action:c.action||"",narration:c.narration||"",dialogue:c.dialogue||"",telop:c.telop||"",seconds:(c.seconds!=null?c.seconds:""),
+      note:c.note||"",refs:Array.isArray(c.refs)?c.refs:[],image_prompt:c.image_prompt||c.visual||"",
+      imageData:null,imgStatus:"pending",imgError:"",pOpen:false}));
+    s.status="done";s.error="";
+  }catch(e){s.status="error";s.error=e.message;}
+  renumber();renderBoard();
+}
+async function genImage(i,j){
+  const c=scenes[i].cuts[j];c.imgStatus="loading";c.imgError="";renderBoard();
+  try{ c.imageData=await geminiImage(c.image_prompt, refsForCut(c)); c.imgStatus="done"; }
+  catch(e){ c.imgStatus="error"; c.imgError=e.message; }
+  renderBoard();
+}
+async function regenScene(i){
+  if(busy)return;busy=true;setControls(false);
+  await genScene(i);
+  for(let k=0;k<scenes[i].cuts.length;k++) await genImage(i,k);
+  busy=false;setControls(true);
+}
+async function regenImage(i,j){ if(busy)return;busy=true;setControls(false); await genImage(i,j); busy=false;setControls(true); }
+async function regenAll(){ if(busy||!plan)return; scenes.forEach(s=>{s.status="pending";s.cuts=[];}); await runAll(); }
+
+/* ============ Render ============ */
+function frameStyle(){const a=ASPECTS[aspect];return "aspect-ratio:"+a.w+" / "+a.h+";";}
+function dataRow(k,v){const e=!v||!String(v).trim();return '<div class="drow"><div class="k">'+k+'</div><div class="v'+(e?' empty':'')+'">'+(e?"—":esc(v))+"</div></div>";}
+function renderFrame(i,j,c){
+  const badge=c.shot_size?'<span class="ovl-badge">'+esc(c.shot_size)+(c.angle?" / "+esc(c.angle):"")+"</span>":"";
+  const mv=c.camera_move?'<span class="ovl-move">'+esc(c.camera_move)+"</span>":"";
+  const telop=c.telop?'<span class="ovl-telop">'+esc(c.telop)+"</span>":"";
+  let inner;
+  if(c.imgStatus==="done"&&c.imageData) inner='<img class="gen" src="'+c.imageData+'">'+badge+mv+telop;
+  else if(c.imgStatus==="loading") inner='<div class="frame-state"><span class="spinner"></span>絵を生成中…</div>';
+  else if(c.imgStatus==="error") inner='<div class="frame-state err"><div class="err-inline" style="color:#ffb3a3">生成失敗</div><div style="font-size:10px;margin-top:6px">'+esc((c.imgError||"").slice(0,160))+'</div><button class="btn sm ghost no-print" style="margin-top:8px;color:#fff;border-color:#777" data-act="img" data-i="'+i+'" data-j="'+j+'">再生成</button></div>';
+  else inner='<div class="frame-state">待機中</div>';
+  return '<div class="frame" style="'+frameStyle()+'">'+inner+"</div>";
+}
+function renderCut(i,j,c){
+  const codes='<div class="codes"><span class="code"><b>SIZE</b>'+esc(c.shot_size||"—")+'</span><span class="code"><b>ANGLE</b>'+esc(c.angle||"—")+'</span><span class="code"><b>MOVE</b>'+esc(c.camera_move||"—")+'</span></div>';
+  const usedRefs=refsForCut(c).map(r=>r.name);
+  const used=usedRefs.length?'<div class="hint" style="margin-bottom:8px;font-family:var(--mono);font-size:10px">参照：'+esc(usedRefs.join("、"))+'</div>':'';
+  return '<div class="cut">'+
+    '<div class="cut-head"><span class="cut-no">CUT '+esc(c.cut_no)+'</span><span class="cut-sec">'+(c.seconds!==""?esc(c.seconds)+"s":"")+"</span></div>"+
+    renderFrame(i,j,c)+
+    '<div class="cut-body">'+used+codes+
+      dataRow("映像描写",c.visual)+dataRow("動き",c.action)+dataRow("NA",c.narration)+dataRow("セリフ",c.dialogue)+dataRow("テロップ",c.telop)+dataRow("美術メモ",c.note)+
+      '<div class="pwrap'+(c.pOpen?" open":"")+'"><textarea data-act="pedit" data-i="'+i+'" data-j="'+j+'">'+esc(c.image_prompt)+'</textarea></div>'+
+    "</div>"+
+    '<div class="cut-tools no-print">'+
+      '<button class="btn sm ghost" data-act="img" data-i="'+i+'" data-j="'+j+'">画像を再生成</button>'+
+      '<button class="btn sm ghost" data-act="togglep" data-i="'+i+'" data-j="'+j+'">プロンプト編集</button>'+
+    "</div></div>";
+}
+function renderScene(i){
+  const s=scenes[i];let cutsHtml;
+  if(s.status==="loading") cutsHtml='<div class="empty-note"><span class="spinner" style="display:inline-block;vertical-align:middle"></span> カット割りを生成中…</div>';
+  else if(s.status==="error") cutsHtml='<div class="empty-note"><span class="err-inline">生成失敗：'+esc(s.error||"")+'</span><br><br><button class="btn sm ghost no-print" data-act="scene-regen" data-i="'+i+'">再生成</button></div>';
+  else if(s.cuts.length) cutsHtml='<div class="cuts">'+s.cuts.map((c,j)=>renderCut(i,j,c)).join("")+"</div>";
+  else cutsHtml='<div class="empty-note">待機中</div>';
+  return '<div class="scene"><div class="scene-head">'+
+    '<span class="scene-no">SC '+esc(s.scene_number)+'</span><span class="scene-title">'+esc(s.scene_title||"(無題)")+'</span>'+
+    '<span class="scene-meta">'+(s.duration_sec?esc(s.duration_sec)+"秒":"")+"</span>"+
+    '<button class="btn sm ghost no-print" data-act="toggle-regen" data-i="'+i+'">指示して再生成</button>'+
+    (s.purpose?'<div class="scene-purpose">役割：'+esc(s.purpose)+"</div>":"")+
+    '<div class="scene-regen'+(s.regenOpen?" open":"")+'"><textarea data-act="note" data-i="'+i+'" placeholder="このシーンへの指示（例：もっと引きで／背景を夕方に／商品を大きく）">'+esc(s.regenNote||"")+'</textarea>'+
+      '<div><button class="btn sm primary" data-act="scene-regen" data-i="'+i+'">この指示で再生成</button></div></div>'+
+    "</div>"+cutsHtml+"</div>";
+}
+function renderBoard(){$("#board").innerHTML=scenes.map((s,i)=>renderScene(i)).join("");}
+function renderMeta(){
+  if(!plan){$("#metaBar").style.display="none";return;}
+  $("#metaTitle").textContent=plan.plan_title||"(タイトル未設定)";
+  const p=[];if(plan.product_name)p.push("商品："+plan.product_name);if(plan.target)p.push("ターゲット："+plan.target);
+  if(plan.duration)p.push("尺："+plan.duration+"秒");p.push("画角："+aspect);p.push("シーン数："+scenes.length);
+  if(refs.length)p.push("登場画像："+refs.length+"件");
+  $("#metaLine").innerHTML=p.map(x=>"<span>"+esc(x)+"</span>").join("　／　");$("#metaBar").style.display="block";
+}
+function renderRefs(){
+  const b=$("#refList");if(!refs.length){b.innerHTML="";return;}
+  const opts=t=>["キャラクター/人物","商品","動物","背景・ロケ","その他"].map(o=>'<option'+(o===t?" selected":"")+">"+o+"</option>").join("");
+  b.innerHTML=refs.map(r=>'<div class="ref-card"><img src="'+r.dataUrl+'"><div class="f">'+
+    '<input class="txt" style="font-size:12px;padding:5px 7px" data-id="'+r.id+'" data-key="name" value="'+attr(r.name)+'">'+
+    '<select class="txt" style="font-size:12px;padding:5px 7px" data-id="'+r.id+'" data-key="type">'+opts(r.type)+'</select>'+
+    '<button class="btn link" data-rrem="'+r.id+'">削除</button></div></div>').join("");
+}
+
+/* ============ Export ============ */
+function buildExportText(){
+  const L=["【絵コンテ】"+(plan.plan_title||"")];
+  const h=[];if(plan.product_name)h.push("商品："+plan.product_name);if(plan.target)h.push("ターゲット："+plan.target);if(plan.duration)h.push("尺："+plan.duration+"秒");h.push("画角："+aspect);L.push(h.join(" / "));
+  scenes.forEach(s=>{L.push("");L.push("━━━━ SC"+s.scene_number+"："+(s.scene_title||"")+"（"+(s.duration_sec||"-")+"秒）");if(s.purpose)L.push("　役割："+s.purpose);
+    s.cuts.forEach(c=>{L.push("");L.push("[CUT "+c.cut_no+"] "+(c.seconds!==""?c.seconds+"s":"")+" ┃ "+(c.shot_size||"-")+"／"+(c.angle||"-")+"／"+(c.camera_move||"-"));
+      if(c.visual)L.push("  映像 ："+c.visual);if(c.action)L.push("  動き ："+c.action);if(c.narration)L.push("  NA   ："+c.narration);
+      if(c.dialogue)L.push("  ｾﾘﾌ  ："+c.dialogue);if(c.telop)L.push("  ﾃﾛｯﾌﾟ："+c.telop);if(c.note)L.push("  メモ ："+c.note);});});
+  return L.join("\n");
+}
+
+/* ============ UI helpers ============ */
+function setControls(en){["#generateBtn","#regenAllBtn","#sampleBtn","#refInput","#apiKey"].forEach(s=>{const el=$(s);if(el)el.disabled=!en;});
+  document.querySelectorAll("#board button").forEach(b=>b.disabled=!en);}
+function showProgress(on){$("#progress").style.display=on?"flex":"none";}
+function updateProgress(p,d,t){$("#progressLabel").textContent=p+"…";$("#progressCount").textContent=d+" / "+t;$("#progressFill").style.width=t?Math.round(d/t*100)+"%":"0%";}
+function setKeyState(){$("#keyState").innerHTML=apiKey?'<span style="color:var(--ok)">キー保存済み</span>':'<span class="err-inline">未入力</span>';}
+
+/* ============ Events ============ */
+loadSettings();
+$("#apiKey").value=apiKey;$("#imgModel").value=imgModel;$("#textModel").value=textModel;
+$("#imgModelSel").value=imgModel;setKeyState();
+document.querySelectorAll('.single-pill[data-group="aspect"]').forEach(p=>p.classList.toggle("active",p.dataset.val===aspect));
+document.querySelectorAll('.single-pill[data-group="style"]').forEach(p=>p.classList.toggle("active",p.dataset.val===style));
+
+$("#apiKey").addEventListener("input",e=>{apiKey=e.target.value.trim();saveSettings();setKeyState();});
+$("#imgModelSel").addEventListener("change",e=>{imgModel=e.target.value;$("#imgModel").value=imgModel;saveSettings();});
+$("#imgModel").addEventListener("input",e=>{imgModel=e.target.value.trim();saveSettings();});
+$("#textModel").addEventListener("input",e=>{textModel=e.target.value.trim();saveSettings();});
+document.querySelectorAll(".single-pill").forEach(p=>p.addEventListener("click",()=>{
+  if(busy)return;const g=p.dataset.group;
+  document.querySelectorAll('.single-pill[data-group="'+g+'"]').forEach(x=>x.classList.remove("active"));p.classList.add("active");
+  if(g==="aspect")aspect=p.dataset.val;if(g==="style")style=p.dataset.val;saveSettings();if(plan)renderMeta();
+}));
+
+$("#refInput").addEventListener("change",async e=>{
+  const files=[...e.target.files];e.target.value="";
+  for(const f of files){if(!f.type.startsWith("image/"))continue;try{
+    const img=await fileToImage(f,1024);
+    refs.push({id:"r"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),name:f.name.replace(/\.[^.]+$/,"").slice(0,40)||"被写体",type:"キャラクター/人物",...img});
+    renderRefs();if(plan)renderMeta();
+  }catch(err){}}
+});
+$("#refList").addEventListener("input",e=>{const el=e.target;if(!el.dataset.id||!el.dataset.key)return;const r=refs.find(x=>x.id===el.dataset.id);if(r)r[el.dataset.key]=el.value;});
+$("#refList").addEventListener("click",e=>{const b=e.target.closest("[data-rrem]");if(!b||busy)return;refs=refs.filter(x=>x.id!==b.dataset.rrem);renderRefs();if(plan)renderMeta();});
+
+$("#generateBtn").addEventListener("click",async()=>{
+  $("#parseMsg").textContent="";
+  if(!apiKey){$("#parseMsg").textContent="先にGemini APIキーを入力してください";return;}
+  try{loadPlan();}catch(e){$("#parseMsg").textContent=e.message;return;}
+  renderMeta();$("#feedbackBar").style.display="block";$("#exportBar").style.display="none";renderBoard();await runAll();
+});
+$("#regenAllBtn").addEventListener("click",()=>{feedbackText=$("#feedbackText").value;regenAll();});
+
+$("#board").addEventListener("click",e=>{
+  const b=e.target.closest("[data-act]");if(!b)return;const act=b.dataset.act,i=+b.dataset.i,j=+b.dataset.j;
+  if(act==="toggle-regen"){scenes[i].regenOpen=!scenes[i].regenOpen;renderBoard();return;}
+  if(act==="togglep"){scenes[i].cuts[j].pOpen=!scenes[i].cuts[j].pOpen;renderBoard();return;}
+  if(act==="note"||act==="pedit")return;
+  if(busy)return;feedbackText=$("#feedbackText").value;
+  if(act==="img")regenImage(i,j);
+  if(act==="scene-regen")regenScene(i);
+});
+$("#board").addEventListener("input",e=>{const t=e.target;if(!t.dataset)return;
+  if(t.dataset.act==="note")scenes[+t.dataset.i].regenNote=t.value;
+  if(t.dataset.act==="pedit")scenes[+t.dataset.i].cuts[+t.dataset.j].image_prompt=t.value;
+});
+
+$("#printBtn").addEventListener("click",()=>window.print());
+$("#copyBtn").addEventListener("click",()=>{$("#copyArea").value=buildExportText();$("#copyModal").style.display="flex";});
+$("#copyClose").addEventListener("click",()=>$("#copyModal").style.display="none");
+$("#copyDone").addEventListener("click",()=>$("#copyModal").style.display="none");
+$("#selectAllBtn").addEventListener("click",()=>{const a=$("#copyArea");a.focus();a.select();});
+$("#copyModal").addEventListener("click",e=>{if(e.target.id==="copyModal")$("#copyModal").style.display="none";});
+
+$("#sampleBtn").addEventListener("click",()=>{
+  const sample={plan_title:"はじめてのごはんは、まんぞくの音から",plan_summary:"愛犬の食いつきの良さを伝える30秒動画。",
+    product_name:"ペットフード○○",product_copy:"うちの子が、夢中になる。",target:"小型犬を飼う20〜40代",duration:"30",
+    scenes:[
+      {scene_number:1,scene_title:"そわそわする愛犬",duration_sec:5,scene_description:"キッチン前で飼い主を見上げ、期待でそわそわする小型犬。あたたかい朝の光。",camera:"ローアングル・ミディアム",narration:"ごはんの時間、いちばん待ち遠しいのは——",telop:"まだかな…",purpose:"共感のフック"},
+      {scene_number:2,scene_title:"ごはんを注ぐ",duration_sec:7,scene_description:"フードボウルに商品からフードが注がれる寄りのシズルカット。",camera:"クローズアップ・俯瞰",narration:"素材にこだわった、まんぞくのひと粒。",telop:"国産素材100%",purpose:"商品の魅力"},
+      {scene_number:3,scene_title:"夢中で食べる",duration_sec:10,scene_description:"愛犬が夢中で食べる横顔。しっぽを振っている。",camera:"アイレベル",narration:"この食いつき、見てください。",telop:"うちの子、夢中。",purpose:"食いつきの実証"},
+      {scene_number:4,scene_title:"満足とロゴ",duration_sec:8,scene_description:"満足げに飼い主を見上げる愛犬と、横に置かれた商品パッケージ。",camera:"ミディアム→商品アップ",narration:"うちの子が、夢中になる。",telop:"今なら初回半額",purpose:"ブランド想起とCTA"}
+    ]};
+  $("#jsonInput").value=JSON.stringify(sample,null,2);$("#parseMsg").textContent="";
+});
+</script>
+</body>
+</html>
